@@ -36,7 +36,11 @@ class Settings(BaseSettings):
     EMAIL_FROM: str = "SmartDept <no-reply@smartdept.edu>"
 
     # --- Allowed domains ---
-    ALLOWED_DOMAINS: str = "gmail.com,college.edu"
+    ALLOWED_DOMAINS: str = "gmail.com,college.edu,students.college.edu,sdmcet.ac.in,smartdept.edu"
+
+    # --- File Upload Storage ---
+    UPLOAD_DIR: str = "uploads"
+    MAX_UPLOAD_MB: int = 15
 
     # --- App ---
     APP_NAME: str = "SmartDept"

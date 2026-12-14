@@ -23,6 +23,7 @@ import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { Table } from '../ui/Table';
 import { useAuth } from '../../contexts/AuthContext';
+import { useDashboard } from '../../contexts/DashboardContext';
 import { useSidebar } from '../../contexts/SidebarContext';
 import { registrationsApi } from '../../api/client';
 
@@ -34,6 +35,7 @@ const STATUS_BADGE_MAP = {
 
 export const RegistrationMonitoringView = () => {
   const { user } = useAuth();
+  const { registrationRevision } = useDashboard();
   const { setActiveNav } = useSidebar();
 
   const [summary, setSummary] = useState(null);
@@ -111,11 +113,11 @@ export const RegistrationMonitoringView = () => {
 
   useEffect(() => {
     loadOverview();
-  }, [loadOverview]);
+  }, [loadOverview, registrationRevision]);
 
   useEffect(() => {
     loadParticipants();
-  }, [loadParticipants]);
+  }, [loadParticipants, registrationRevision]);
 
   // Strict non-student check
   if (!user || user.role === 'STUDENT') {

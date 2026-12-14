@@ -9,17 +9,17 @@ Full OTP flow with security requirements:
 - Role fetched from DB only
 """
 from datetime import datetime, timedelta, timezone
-from typing import Annotated
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select, delete
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import get_settings
 from database import get_db
 from dependencies import get_current_user
 from email_service import send_otp_email
-from models import OTPRecord, User, UserRole
+from models import Department, Faculty, OTPRecord, Student, User, UserRole
 from schemas import (
     RequestOTPRequest, RequestOTPResponse,
     TokenResponse, UserPublic, VerifyOTPRequest,
@@ -42,9 +42,143 @@ def _validate_email_domain(email: str) -> None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Email domain '{domain}' is not authorized for SmartDept. "
-                   f"Please use your official college email.",
+                   f"Please use your registered institutional or college email.",
             headers={"X-Error-Code": "DOMAIN_NOT_ALLOWED"},
         )
+
+
+async def _resolve_registered_login_account(db: AsyncSession, email: str) -> User:
+    """
+    Resolve an email to a trusted PostgreSQL User account bound to a verified
+    Student, Faculty, HOD, or Admin record.
+    - Never permits role selection from frontend.
+    - Never creates accounts for arbitrary unmapped emails.
+    """
+    user = (await db.execute(select(User).where(func.lower(User.email) == email))).scalar_one_or_none()
+    fac = (await db.execute(select(Faculty).where(func.lower(Faculty.email) == email))).scalar_one_or_none()
+    stu = (await db.execute(select(Student).where(func.lower(Student.email) == email))).scalar_one_or_none()
+
+    if user is None:
+        # Check domain only when email is not mapped in DB; mapped institutional emails work too
+        if fac is None and stu is None:
+            _validate_email_domain(email)
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No registered SmartDept account found for this email. "
+                       "Contact your department administrator to map your email.",
+                headers={"X-Error-Code": "USER_NOT_FOUND"},
+            )
+
+        if fac is not None:
+            if not fac.is_active:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Your faculty account has been deactivated. Contact admin.",
+                )
+            dept = (await db.execute(select(Department).where(Department.id == fac.department_id))).scalar_one_or_none()
+            user = User(
+                name=fac.name,
+                email=email,
+                role=UserRole.HOD if fac.is_hod else UserRole.FACULTY,
+                department=dept.name if dept else "Computer Science and Engineering",
+                department_id=fac.department_id,
+                usn_or_employee_id=fac.employee_id,
+                is_verified=False,
+                is_active=True,
+            )
+            db.add(user)
+            await db.flush()
+            fac.user_id = user.id
+            await db.flush()
+            return user
+
+        # stu is not None
+        if not stu.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your student account has been deactivated. Contact admin.",
+            )
+        dept = (await db.execute(select(Department).where(Department.id == stu.department_id))).scalar_one_or_none()
+        user = User(
+            name=stu.name,
+            email=email,
+            role=UserRole.STUDENT,
+            department=dept.name if dept else "Computer Science and Engineering",
+            department_id=stu.department_id,
+            usn_or_employee_id=stu.usn,
+            is_verified=False,
+            is_active=True,
+        )
+        db.add(user)
+        await db.flush()
+        stu.user_id = user.id
+        await db.flush()
+        return user
+
+    # User already exists -> enforce active status and synchronize authoritative profile link
+    if not user.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your account has been deactivated. Contact admin.",
+        )
+
+    if fac is not None:
+        if not fac.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your faculty account has been deactivated. Contact admin.",
+            )
+        user.name = fac.name
+        user.usn_or_employee_id = fac.employee_id
+        user.department_id = fac.department_id
+        user.role = UserRole.HOD if fac.is_hod else UserRole.FACULTY
+        if fac.user_id != user.id:
+            fac.user_id = user.id
+        await db.flush()
+    elif stu is not None:
+        if not stu.is_active:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Your student account has been deactivated. Contact admin.",
+            )
+        user.name = stu.name
+        user.usn_or_employee_id = stu.usn
+        user.department_id = stu.department_id
+        if stu.user_id != user.id:
+            stu.user_id = user.id
+        await db.flush()
+
+    return user
+
+
+async def _build_user_public(db: AsyncSession, user: User) -> UserPublic:
+    fac = (
+        await db.execute(
+            select(Faculty).where((Faculty.user_id == user.id) | (func.lower(Faculty.email) == user.email.lower()))
+        )
+    ).scalar_one_or_none()
+    stu = (
+        await db.execute(
+            select(Student).where((Student.user_id == user.id) | (func.lower(Student.email) == user.email.lower()))
+        )
+    ).scalar_one_or_none()
+    return UserPublic(
+        id=str(user.id),
+        name=fac.name if fac else (stu.name if stu else user.name),
+        email=user.email,
+        role=user.role,
+        department=user.department,
+        department_id=user.department_id,
+        usn_or_employee_id=fac.employee_id if fac else (stu.usn if stu else user.usn_or_employee_id),
+        is_verified=user.is_verified,
+        is_active=user.is_active,
+        designation=fac.designation if fac else ("Administrator" if user.role == UserRole.ADMIN else None),
+        academic_year=stu.academic_year if stu else None,
+        semester=stu.semester if stu else None,
+        faculty_id=fac.employee_id if fac else None,
+        student_id=str(stu.id) if stu else None,
+        last_login=user.last_login,
+    )
 
 
 # ── POST /auth/request-otp ──────────────────────────────────
@@ -60,24 +194,8 @@ async def request_otp(
 ):
     email = body.email.lower().strip()
 
-    # 1. Validate domain
-    _validate_email_domain(email)
-
-    # 2. Check user exists in DB
-    result = await db.execute(select(User).where(User.email == email))
-    user = result.scalar_one_or_none()
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="No SmartDept account found for this email. "
-                   "Contact your department administrator.",
-            headers={"X-Error-Code": "USER_NOT_FOUND"},
-        )
-    if not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Your account has been deactivated. Contact admin.",
-        )
+    # 1 & 2. Resolve & verify registered Student / Faculty / HOD / Admin record in PostgreSQL
+    user = await _resolve_registered_login_account(db, email)
 
     # 3. Check resend cooldown (prevent OTP spam)
     existing_result = await db.execute(
@@ -196,15 +314,8 @@ async def verify_otp(
     otp_record.is_used = True
     await db.flush()
 
-    # 6. Fetch user — role comes ONLY from database
-    user_result = await db.execute(select(User).where(User.email == email))
-    user = user_result.scalar_one_or_none()
-
-    if user is None or not user.is_active:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Account not found or deactivated.",
-        )
+    # 6. Fetch & synchronize user from PostgreSQL — role comes ONLY from DB
+    user = await _resolve_registered_login_account(db, email)
 
     # 7. Mark user as verified on first login
     if not user.is_verified:
@@ -213,6 +324,8 @@ async def verify_otp(
     # 8. Update last login timestamp
     user.last_login = datetime.now(timezone.utc)
     await db.flush()
+
+    user_public = await _build_user_public(db, user)
 
     # 9. Issue JWT — role comes from DB user object, NOT from request
     token = create_access_token(
@@ -224,16 +337,7 @@ async def verify_otp(
         access_token=token,
         token_type="bearer",
         expires_in=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
-        user=UserPublic(
-            id=str(user.id),
-            name=user.name,
-            email=user.email,
-            role=user.role,
-            department=user.department,
-            usn_or_employee_id=user.usn_or_employee_id,
-            is_verified=user.is_verified,
-            last_login=user.last_login,
-        ),
+        user=user_public,
     )
 
 
@@ -246,21 +350,13 @@ async def verify_otp(
 )
 async def get_me(
     current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """
     Returns the authenticated user's profile.
     Role is always from the database — validated on every request.
     """
-    return UserPublic(
-        id=str(current_user.id),
-        name=current_user.name,
-        email=current_user.email,
-        role=current_user.role,
-        department=current_user.department,
-        usn_or_employee_id=current_user.usn_or_employee_id,
-        is_verified=current_user.is_verified,
-        last_login=current_user.last_login,
-    )
+    return await _build_user_public(db, current_user)
 
 
 # ── POST /auth/logout ───────────────────────────────────────

@@ -44,9 +44,27 @@ class UserPublic(BaseModel):
     usn_or_employee_id: Optional[str] = None
     is_verified: bool
     is_active: bool = True
+    designation: Optional[str] = None
+    academic_year: Optional[str] = None
+    semester: Optional[str] = None
+    faculty_id: Optional[str] = None
+    student_id: Optional[str] = None
     last_login: Optional[datetime] = None
 
     model_config = {"from_attributes": True}
+
+
+class DirectoryStudentEmailUpdate(BaseModel):
+    email: Optional[EmailStr] = None
+    is_active: Optional[bool] = None
+    academic_year: Optional[str] = None
+    semester: Optional[str] = None
+
+
+class DirectoryFacultyEmailUpdate(BaseModel):
+    email: Optional[EmailStr] = None
+    is_active: Optional[bool] = None
+    designation: Optional[str] = None
 
 
 class UserCreate(BaseModel):
@@ -133,6 +151,8 @@ class EventParticipantPublic(BaseModel):
     timestamp: Optional[str] = None
     date: Optional[str] = None
     status: str = "Confirmed"
+    participant_source: str = "MANUAL_ENTRY"
+    participantSource: str = "MANUAL_ENTRY"
 
     model_config = {"from_attributes": True}
 
@@ -258,6 +278,9 @@ class ActivityPublic(BaseModel):
     reports_available: List[Dict[str, Any]] = []
     reportsAvailable: List[Dict[str, Any]] = []
     events: List[DepartmentEventPublic] = []
+    objectives: Optional[str] = None
+    organizing_committee: Optional[str] = None
+    achievements_outcomes: Optional[str] = None
 
     model_config = {"from_attributes": True}
 
@@ -313,6 +336,11 @@ class ActivityUpdate(BaseModel):
     coordinator: Optional[str] = None
     coordinator_email: Optional[str] = None
     coordinatorEmail: Optional[str] = None
+    student_coordinators: Optional[List[str]] = None
+    description: Optional[str] = None
+    objectives: Optional[str] = None
+    organizing_committee: Optional[str] = None
+    achievements_outcomes: Optional[str] = None
     max_participants: Optional[int] = None
     maxParticipants: Optional[int] = None
     registration_deadline: Optional[str] = None

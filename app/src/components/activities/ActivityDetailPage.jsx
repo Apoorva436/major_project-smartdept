@@ -43,8 +43,13 @@ import { Input } from '../ui/Input';
 import { DonutChartWidget } from '../charts/DonutChartWidget';
 import { BarChartWidget } from '../charts/BarChartWidget';
 import { activitiesApi, workflowApi } from '../../api/client';
+import { useAuth } from '../../contexts/AuthContext';
+import { EventDocumentationTab } from './EventDocumentationTab';
+import { EventReportBuilderTab } from './EventReportBuilderTab';
 
 export const ActivityDetailPage = ({ activity, onBack, onUpdateActivity }) => {
+  const { user } = useAuth();
+  const isPrivilegedRole = ['FACULTY', 'HOD', 'ADMIN'].includes(user?.role || '');
   const [currentActivity, setCurrentActivity] = useState(activity);
   const [activeTab, setActiveTab] = useState('overview');
 
@@ -437,9 +442,13 @@ export const ActivityDetailPage = ({ activity, onBack, onUpdateActivity }) => {
     { id: 'participants', label: 'Participants', icon: <Users size={14} />, badge: `${participants.length}` },
     { id: 'attendance', label: 'Attendance', icon: <UserCheck size={14} /> },
     { id: 'budget', label: 'Budget', icon: <Wallet size={14} /> },
-    { id: 'documents', label: 'Documents', icon: <FileCode size={14} />, badge: `${documents.length}` },
+    ...(isPrivilegedRole
+      ? [{ id: 'documents', label: 'Event Documentation & Records', icon: <FileCode size={14} />, badge: `${documents.length}` }]
+      : []),
     { id: 'feedback', label: 'Feedback', icon: <Star size={14} />, badge: `${feedbackScore || '0'}` },
-    { id: 'reports', label: 'Reports', icon: <Award size={14} />, badge: `${reportsAvailable.length}` },
+    ...(isPrivilegedRole || currentActivity.id === 'ACT-2026-DEEPAVALI'
+      ? [{ id: 'reports', label: 'Reports', icon: <Award size={14} />, badge: `${reportsAvailable.length}` }]
+      : []),
   ];
 
   // Table Columns
@@ -510,6 +519,26 @@ export const ActivityDetailPage = ({ activity, onBack, onUpdateActivity }) => {
         </div>
       ),
     },
+    {
+      key: 'participantSource',
+      title: 'Source',
+      render: (val, r) => {
+        const src = val || r.participant_source || 'SPREADSHEET_IMPORT';
+        const label =
+          src === 'SMARTDEPT_REGISTRATION'
+            ? 'Portal Reg.'
+            : src === 'MANUAL_ENTRY'
+            ? 'Manual Entry'
+            : 'Spreadsheet';
+        const status =
+          src === 'SMARTDEPT_REGISTRATION'
+            ? 'approved'
+            : src === 'MANUAL_ENTRY'
+            ? 'ongoing'
+            : 'pending';
+        return <Badge status={status}>{label}</Badge>;
+      },
+    },
   ];
 
   const eventParticipantColumns = [
@@ -573,6 +602,26 @@ export const ActivityDetailPage = ({ activity, onBack, onUpdateActivity }) => {
             {teamText}
           </div>
         );
+      },
+    },
+    {
+      key: 'participantSource',
+      title: 'Source',
+      render: (val, r) => {
+        const src = val || r.participant_source || 'SPREADSHEET_IMPORT';
+        const label =
+          src === 'SMARTDEPT_REGISTRATION'
+            ? 'Portal Reg.'
+            : src === 'MANUAL_ENTRY'
+            ? 'Manual Entry'
+            : 'Spreadsheet';
+        const status =
+          src === 'SMARTDEPT_REGISTRATION'
+            ? 'approved'
+            : src === 'MANUAL_ENTRY'
+            ? 'ongoing'
+            : 'pending';
+        return <Badge status={status}>{label}</Badge>;
       },
     },
   ];
@@ -1469,48 +1518,23 @@ export const ActivityDetailPage = ({ activity, onBack, onUpdateActivity }) => {
           {/* TAB 8: DOCUMENTS */}
           {/* ======================================================== */}
           {activeTab === 'documents' && (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
-                <div>
-                  <h4 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)' }}>Attached Documents & Permission Slips</h4>
-                  <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Proposals, room booking clearances, and participant ledgers</p>
-                </div>
-                <Button variant="primary" size="xs" icon={<Upload size={13} />} onClick={() => setUploadModalOpen(true)}>
-                  + Upload Document
-                </Button>
+            isPrivilegedRole ? (
+              <EventDocumentationTab
+                activity={currentActivity}
+                onActivityMutated={async () => {
+                  try {
+                    const srv = await activitiesApi.get(currentActivity.id);
+                    applyServerActivity(srv);
+                  } catch {
+                    // ignore
+                  }
+                }}
+              />
+            ) : (
+              <div style={{ padding: '16px', borderRadius: '8px', backgroundColor: 'var(--bg-surface-hover)', border: '1px solid var(--border-color)', fontSize: '13px', color: 'var(--text-muted)' }}>
+                Confidential internal event documents and spreadsheets are restricted to authorized Faculty Coordinators, HOD, and Admin accounts.
               </div>
-
-              <div style={{ display: 'grid', gap: '10px' }}>
-                {documents.map((doc, idx) => (
-                  <div
-                    key={idx}
-                    style={{
-                      padding: '12px 16px',
-                      borderRadius: 'var(--radius-md)',
-                      border: '1px solid var(--border-color)',
-                      backgroundColor: 'var(--bg-surface-hover)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <FileCode size={20} color="var(--color-brand-primary)" />
-                      <div>
-                        <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{doc.name}</div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{doc.type} • {doc.size} • Uploaded {doc.date}</div>
-                      </div>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      icon={<Download size={14} />}
-                      onClick={() => handleDownloadFile(doc.name, doc.type)}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
+            )
           )}
 
           {/* ======================================================== */}
@@ -1645,6 +1669,13 @@ export const ActivityDetailPage = ({ activity, onBack, onUpdateActivity }) => {
                   >
                     Download PDF Report
                   </Button>
+                </div>
+              )}
+
+              {/* ── Intelligent PostgreSQL + Uploaded Media PDF Report Builder (Faculty / HOD / Admin) ── */}
+              {isPrivilegedRole && (
+                <div style={{ marginBottom: '24px' }}>
+                  <EventReportBuilderTab activity={currentActivity} />
                 </div>
               )}
 

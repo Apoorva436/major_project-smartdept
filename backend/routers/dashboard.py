@@ -19,6 +19,7 @@ from models import (
     ActivityBudgetItem,
     ActivityDocument,
     ActivityMilestone,
+    ActivityRegistration,
     Administrator,
     ApprovalRequest,
     AttendanceSession,
@@ -111,6 +112,12 @@ async def get_dashboard_summary(
     audit_logs = (await db.execute(select(AuditLog).order_by(AuditLog.created_at.desc()))).scalars().all()
     settings_rows = (await db.execute(select(SystemSetting))).scalars().all()
     participants = (await db.execute(select(EventParticipant))).scalars().all()
+    portal_regs = (await db.execute(select(ActivityRegistration))).scalars().all()
+
+    active_portal_by_act = {}
+    for reg in portal_regs:
+        if reg.status == "Registered":
+            active_portal_by_act[reg.activity_id] = active_portal_by_act.get(reg.activity_id, 0) + 1
 
     # Budget aggregation
     total_annual_budget = sum(d.annual_budget for d in departments) or 200000
@@ -135,19 +142,29 @@ async def get_dashboard_summary(
         certs = (await db.execute(select(StudentCertificate).limit(4))).scalars().all()
 
     # Student registered activities from DB
-    student_part_event_ids = set()
+    student_reg_by_act = {}
     if student_profile:
-        student_part_event_ids = {p.event_id for p in participants if p.student_id == student_profile.id}
+        student_reg_by_act = {
+            reg.activity_id: reg
+            for reg in portal_regs
+            if reg.student_id == student_profile.id
+        }
     student_activities_out = []
     for a in activities:
+        if current_user.role == UserRole.STUDENT and (a.status in ("Draft", "Rejected", "Pending Approval", "Under Revision") or a.lifecycle_stage == "draft"):
+            continue
+        stu_reg = student_reg_by_act.get(a.id)
+        cnt = max(a.enrolled_count or 0, active_portal_by_act.get(a.id, 0))
         student_activities_out.append({
             "id": a.id,
             "name": a.title,
             "date": a.date or "",
             "venue": a.venue or "",
-            "status": a.status,
+            "status": stu_reg.status if stu_reg else a.status,
+            "isRegistered": bool(stu_reg and stu_reg.status == "Registered"),
+            "registrationCode": stu_reg.registration_code if stu_reg else None,
             "points": a.points_value,
-            "attendance": f"{a.enrolled_count or 0} Enrolled",
+            "attendance": f"{cnt} Enrolled",
         })
 
     # Faculty activities
@@ -156,7 +173,8 @@ async def get_dashboard_summary(
             "id": a.id,
             "title": a.title,
             "date": a.date or "",
-            "participants": a.enrolled_count or 0,
+            "participants": max(a.enrolled_count or 0, active_portal_by_act.get(a.id, 0)),
+            "portalRegistrations": active_portal_by_act.get(a.id, 0),
             "status": a.status,
             "budget": f"₹{(a.estimated_budget or 0):,}",
         }
@@ -275,7 +293,8 @@ async def get_dashboard_summary(
             "budgetUtilization": budget_pct,
             "budgetSpent": f"₹{total_spent:,}",
             "budgetTotal": f"₹{total_allocated:,}",
-            "studentParticipation": len(students) + sum(a.enrolled_count or 0 for a in activities if a.id != "ACT-2026-DEEPAVALI"),
+            "studentParticipation": len(students) + sum(max(a.enrolled_count or 0, active_portal_by_act.get(a.id, 0)) for a in activities if a.id != "ACT-2026-DEEPAVALI"),
+            "activePortalRegistrations": sum(active_portal_by_act.values()),
             "facultyWorkload": len(faculty_list),
             "facultyAverageHours": round(sum(f.weekly_hours for f in faculty_list) / max(1, len(faculty_list))),
         },
@@ -284,6 +303,11 @@ async def get_dashboard_summary(
             "pendingStudentRequests": len(pending_reqs),
             "weeklyWorkloadHours": next((f.weekly_hours for f in faculty_list if f.email and f.email.lower() == current_user.email.lower()), 40),
             "reportsGenerated": sum(1 for d in documents if d.is_report),
+            "activeRegistrations": sum(
+                active_portal_by_act.get(a.id, 0)
+                for a in activities
+                if (a.coordinator_email and a.coordinator_email.lower() == current_user.email.lower())
+            ),
         },
         "student_stats": {
             "name": student_profile.name if student_profile else current_user.name,
@@ -295,6 +319,7 @@ async def get_dashboard_summary(
             "certificatesEarned": len(certs),
             "attendancePercentage": avg_att_pct,
             "upcomingEventsCount": sum(1 for a in activities if a.status in ("Scheduled", "Approved", "Ongoing")),
+            "registeredActivitiesCount": sum(1 for reg in student_reg_by_act.values() if reg.status == "Registered"),
         },
         "admin_stats": {
             "totalUsers": len(users) + len(students),
@@ -303,6 +328,7 @@ async def get_dashboard_summary(
             "totalFaculty": len(faculty_list),
             "totalDepartments": len(departments),
             "totalResources": len(resources),
+            "activeRegistrations": sum(active_portal_by_act.values()),
             "systemStatus": "Connected (PostgreSQL 18)",
         },
         "upcoming_activities": [
@@ -313,7 +339,8 @@ async def get_dashboard_summary(
                 "date": a.date,
                 "status": a.status,
                 "venue": a.venue,
-                "participants": a.enrolled_count or 0,
+                "participants": max(a.enrolled_count or 0, active_portal_by_act.get(a.id, 0)),
+                "portalRegistrations": active_portal_by_act.get(a.id, 0),
                 "leadFaculty": a.coordinator or "Coordinator",
             }
             for a in activities

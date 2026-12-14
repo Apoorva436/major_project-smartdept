@@ -35,6 +35,7 @@ import { ApprovalsPage } from './ApprovalsPage';
 import { AdminWorkflowConfigurator } from '../components/workflow/AdminWorkflowConfigurator';
 import { StudentActivityPortal } from '../components/student/StudentActivityPortal';
 import { RegistrationMonitoringView } from '../components/registrations/RegistrationMonitoringView';
+import { AdminDirectoryAccounts } from '../components/admin/AdminDirectoryAccounts';
 import { useDashboard } from '../contexts/DashboardContext';
 import { useAuth } from '../contexts/AuthContext';
 import { useCommandPalette } from '../contexts/CommandPaletteContext';
@@ -1061,6 +1062,13 @@ export const SectionViews = ({ activeSection }) => {
         </div>
 
         {statusMsg && <div style={{ marginBottom: '12px', padding: '10px 14px', borderRadius: '8px', backgroundColor: 'rgba(79,110,247,0.1)', color: 'var(--color-brand-primary)', fontSize: '13px' }}>{statusMsg}</div>}
+
+        <AdminDirectoryAccounts
+          onDirectoryChanged={() => {
+            usersApi.list().then(setUsersList).catch(() => {});
+            refreshDashboard();
+          }}
+        />
 
         <Card style={{ marginBottom: '20px' }}>
           <CardHeader title="Create New Login User" subtitle="Automatically provisions Student/Faculty/Admin profile in PostgreSQL" />

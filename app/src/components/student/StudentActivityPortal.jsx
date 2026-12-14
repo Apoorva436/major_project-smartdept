@@ -35,7 +35,7 @@ const getRegBadgeProps = (act) => {
 
 export const StudentActivityPortal = ({ mode = 'explore' }) => {
   const { user, isAuthenticated } = useAuth();
-  const { refreshDashboard, refreshUnreadCount } = useDashboard();
+  const { refreshDashboard, refreshUnreadCount, bumpRegistrationRevision } = useDashboard();
   const { setActiveNav } = useSidebar();
 
   const [profile, setProfile] = useState(null);
@@ -124,6 +124,7 @@ export const StudentActivityPortal = ({ mode = 'explore' }) => {
       await loadData();
       const refreshedDetail = await studentApi.getActivity(act.id).catch(() => null);
       if (refreshedDetail) setSelectedActivity(refreshedDetail);
+      bumpRegistrationRevision();
       await Promise.all([refreshDashboard(), refreshUnreadCount()]);
     } catch (err) {
       setErrorMsg(err.message || 'Registration failed.');
@@ -149,6 +150,7 @@ export const StudentActivityPortal = ({ mode = 'explore' }) => {
       if (selectedRegistration?.activity_id === activityId) {
         setSelectedRegistration(cancelled);
       }
+      bumpRegistrationRevision();
       await Promise.all([refreshDashboard(), refreshUnreadCount()]);
     } catch (err) {
       setErrorMsg(err.message || 'Unable to cancel registration.');

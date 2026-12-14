@@ -9,8 +9,13 @@ export const DashboardProvider = ({ children }) => {
   const [summary, setSummary] = useState(null);
   const [directory, setDirectory] = useState({ departments: [], faculty: [], students: [] });
   const [unreadCount, setUnreadCount] = useState(0);
+  const [registrationRevision, setRegistrationRevision] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+
+  const bumpRegistrationRevision = useCallback(() => {
+    setRegistrationRevision((prev) => prev + 1);
+  }, []);
 
   const refreshDashboard = useCallback(async () => {
     if (!isAuthenticated) {
@@ -67,10 +72,12 @@ export const DashboardProvider = ({ children }) => {
         summary,
         directory,
         unreadCount,
+        registrationRevision,
         loading,
         error,
         refreshDashboard,
         refreshUnreadCount,
+        bumpRegistrationRevision,
       }}
     >
       {children}

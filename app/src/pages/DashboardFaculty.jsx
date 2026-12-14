@@ -94,7 +94,10 @@ export const DashboardFaculty = () => {
         <div className="page-title-group">
           <h1 className="page-title">Faculty Activity Hub</h1>
           <p className="page-subtitle">
-            Welcome, {user?.name || 'Faculty'} • {user?.department || 'Computer Science and Engineering'}
+            Welcome, {user?.name || 'Faculty'}
+            {user?.designation ? ` (${user.designation})` : ''}
+            {user?.faculty_id ? ` • ${user.faculty_id}` : ''}
+            {' '}• {user?.department || 'Computer Science and Engineering'}
           </p>
         </div>
 

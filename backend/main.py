@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from config import get_settings
 from database import AsyncSessionLocal, engine, verify_db_connection
-from routers import activities, auth, dashboard, insights, notifications, registrations, student_activities, users, workflow
+from routers import activities, auth, dashboard, event_docs, insights, notifications, registrations, student_activities, users, workflow
 from services.conflict_engine import run_conflict_scan
 
 logger = logging.getLogger("smartdept.app")
@@ -107,6 +107,7 @@ app.include_router(insights.router)
 app.include_router(notifications.router)
 app.include_router(student_activities.router)
 app.include_router(registrations.router)
+app.include_router(event_docs.router)
 
 
 @app.get("/", tags=["Health"])

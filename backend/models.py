@@ -124,6 +124,7 @@ class Student(Base):
     semester = Column(String(50), nullable=True)
     activity_points = Column(Integer, default=0, nullable=False)
     points_required = Column(Integer, default=400, nullable=False)
+    is_active = Column(Boolean, default=True, server_default="true", nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
@@ -146,6 +147,7 @@ class Faculty(Base):
     email = Column(String(255), unique=True, nullable=True, index=True)
     designation = Column(String(150), nullable=False, default="Assistant Professor")
     is_hod = Column(Boolean, default=False, nullable=False)
+    is_active = Column(Boolean, default=True, server_default="true", nullable=False)
     weekly_hours = Column(Integer, default=36, nullable=False)
     max_weekly_hours = Column(Integer, default=42, nullable=False)
     is_available = Column(Boolean, default=True, nullable=False)
@@ -226,6 +228,9 @@ class Activity(Base):
     feedback_score_override = Column(Float, nullable=True)
     feedback_responses_override = Column(Integer, nullable=True)
     feedback_breakdown_json = Column(Text, nullable=True)
+    objectives = Column(Text, nullable=True)
+    organizing_committee = Column(Text, nullable=True)
+    achievements_outcomes = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
@@ -282,6 +287,7 @@ class EventParticipant(Base):
     team_members = Column(Text, nullable=True)
     timestamp = Column(String(100), nullable=True)
     status = Column(String(50), default="Confirmed", nullable=False)
+    participant_source = Column(String(50), default="MANUAL_ENTRY", server_default="MANUAL_ENTRY", nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     event = relationship("DepartmentEvent", back_populates="participants")
@@ -470,7 +476,7 @@ class ActivityBudgetItem(Base):
 
 
 class ActivityDocument(Base):
-    """Documents, circulars, and generated accreditation reports."""
+    """Documents, circulars, uploaded evidence files, and generated accreditation reports."""
     __tablename__ = "activity_documents"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
@@ -478,13 +484,62 @@ class ActivityDocument(Base):
     department_id = Column(String(50), ForeignKey("departments.id", ondelete="SET NULL"), nullable=True)
     name = Column(String(255), nullable=False)
     doc_type = Column(String(100), nullable=False)
+    category = Column(String(80), default="Supporting", server_default="Supporting", nullable=False)
     size = Column(String(50), nullable=False)
+    size_bytes = Column(Integer, nullable=True)
+    file_ext = Column(String(20), nullable=True)
+    mime_type = Column(String(150), nullable=True)
+    storage_key = Column(String(500), nullable=True)  # Server-private relative key; never exposed in public responses
+    uploaded_by_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    uploaded_by_email = Column(String(255), nullable=True)
+    extraction_status = Column(String(50), default="NotExtracted", server_default="NotExtracted", nullable=False)
+    approval_status = Column(String(50), default="PendingReview", server_default="PendingReview", nullable=False)
+    caption = Column(Text, nullable=True)
     date_label = Column(String(100), nullable=False)
     code = Column(String(100), nullable=True)
     is_report = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     activity = relationship("Activity", back_populates="documents")
+    extractions = relationship("DocumentExtractionRecord", back_populates="document", cascade="all, delete-orphan")
+
+
+class DocumentExtractionRecord(Base):
+    """Parsed preview & human-approved structured extraction linked to an uploaded ActivityDocument."""
+    __tablename__ = "document_extraction_records"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    document_id = Column(UUID(as_uuid=True), ForeignKey("activity_documents.id", ondelete="CASCADE"), nullable=False, index=True)
+    activity_id = Column(String(100), ForeignKey("activities.id", ondelete="CASCADE"), nullable=False, index=True)
+    parser_used = Column(String(100), nullable=False)
+    detected_entity_type = Column(String(80), default="document_text", nullable=False)
+    raw_extracted_json = Column(Text, nullable=False)
+    approved_payload_json = Column(Text, nullable=True)
+    status = Column(String(50), default="PendingReview", nullable=False)  # PendingReview | Approved | Rejected
+    reviewed_by_email = Column(String(255), nullable=True)
+    reviewed_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    document = relationship("ActivityDocument", back_populates="extractions")
+
+
+class ActivityReportHistory(Base):
+    """Persistent ledger of generated intelligent event PDF reports."""
+    __tablename__ = "activity_reports"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
+    report_code = Column(String(60), unique=True, nullable=False, index=True)
+    activity_id = Column(String(100), ForeignKey("activities.id", ondelete="CASCADE"), nullable=False, index=True)
+    report_type = Column(String(80), nullable=False)
+    title = Column(String(255), nullable=False)
+    sections_config_json = Column(Text, nullable=True)
+    edited_content_json = Column(Text, nullable=True)
+    selected_photo_ids_json = Column(Text, nullable=True)
+    missing_sections_json = Column(Text, nullable=True)
+    generated_by_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    generated_by_email = Column(String(255), nullable=True)
+    storage_key = Column(String(500), nullable=False)
+    generated_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
 # ── Workflow Rules, Resources, Certificates, Notifications, Audit ──

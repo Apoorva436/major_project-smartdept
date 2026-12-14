@@ -3,8 +3,7 @@
  * Centralises all backend calls with JWT injection against PostgreSQL-backed FastAPI endpoints.
  * Never sends the role — always trusts what the server returns.
  */
-
-const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const BASE_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8001';
 
 async function apiRequest(path, options = {}) {
   const token = localStorage.getItem('smartdept_token');
@@ -31,6 +30,42 @@ async function apiRequest(path, options = {}) {
 
   if (response.status === 204) return null;
   return response.json();
+}
+
+async function apiUpload(path, formData) {
+  const token = localStorage.getItem('smartdept_token');
+  const response = await fetch(`${BASE_URL}${path}`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => ({ detail: 'Upload error' }));
+    const error = new Error(errorData.detail || 'Upload failed');
+    error.status = response.status;
+    throw error;
+  }
+  return response.json();
+}
+
+async function downloadBinaryWithAuth(path, filename) {
+  const token = localStorage.getItem('smartdept_token');
+  const response = await fetch(`${BASE_URL}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({ detail: 'Download failed' }));
+    throw new Error(err.detail || 'Download failed');
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 // ── Auth API ──────────────────────────────────────────────
@@ -265,4 +300,94 @@ export const registrationsApi = {
     const suffix = qs.toString() ? `?${qs.toString()}` : '';
     return downloadCsvWithAuth(`/api/registrations/export-summary${suffix}`, 'registration_summary.csv');
   },
+};
+
+// ── Admin Directory & Dynamic Email Mapping API ───────────
+
+export const directoryAccountsApi = {
+  list: ({ search = '', filterType = 'ALL' } = {}) => {
+    const qs = new URLSearchParams();
+    if (search && search.trim()) qs.set('search', search.trim());
+    if (filterType && filterType !== 'ALL') qs.set('filter_type', filterType);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest(`/users/directory-accounts${suffix}`);
+  },
+  updateStudent: (studentId, data) =>
+    apiRequest(`/users/directory-accounts/student/${studentId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  updateFaculty: (facultyId, data) =>
+    apiRequest(`/users/directory-accounts/faculty/${facultyId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  importCsv: (file, dryRun = true) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return apiUpload(`/users/directory-accounts/import-csv?dry_run=${dryRun}`, fd);
+  },
+};
+
+// ── Event Documentation, Extraction & Intelligent Reports ─
+
+export const eventDocsApi = {
+  saveManualDetails: (activityId, data) =>
+    apiRequest(`/api/event-docs/activities/${activityId}/manual-details`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  addManualParticipants: (activityId, participants) =>
+    apiRequest(`/api/event-docs/activities/${activityId}/manual-participants`, {
+      method: 'POST',
+      body: JSON.stringify({ participants }),
+    }),
+  saveAttendanceSummary: (activityId, data) =>
+    apiRequest(`/api/event-docs/activities/${activityId}/attendance-summary`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  listDocuments: (activityId) =>
+    apiRequest(`/api/event-docs/activities/${activityId}/documents`),
+  uploadDocument: (activityId, file, category = 'Supporting', caption = '') => {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('category', category);
+    if (caption) fd.append('caption', caption);
+    return apiUpload(`/api/event-docs/activities/${activityId}/upload`, fd);
+  },
+  patchDocument: (activityId, docId, data) =>
+    apiRequest(`/api/event-docs/activities/${activityId}/documents/${docId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  downloadDocument: (activityId, docId, filename) =>
+    downloadBinaryWithAuth(`/api/event-docs/activities/${activityId}/documents/${docId}/download`, filename),
+  fetchPhotoBlobUrl: async (activityId, docId) => {
+    const token = localStorage.getItem('smartdept_token');
+    const resp = await fetch(`${BASE_URL}/api/event-docs/activities/${activityId}/documents/${docId}/download?inline=true`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    return URL.createObjectURL(blob);
+  },
+  getExtraction: (activityId, docId) =>
+    apiRequest(`/api/event-docs/activities/${activityId}/extractions/${docId}`),
+  decideExtraction: (activityId, docId, payload) =>
+    apiRequest(`/api/event-docs/activities/${activityId}/extractions/${docId}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  getReportPreview: (activityId, reportType = 'Complete Event Report') =>
+    apiRequest(`/api/event-docs/activities/${activityId}/report-preview?report_type=${encodeURIComponent(reportType)}`),
+  listReports: (activityId) =>
+    apiRequest(`/api/event-docs/activities/${activityId}/reports`),
+  generateReport: (activityId, payload) =>
+    apiRequest(`/api/event-docs/activities/${activityId}/reports/generate`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  downloadReport: (activityId, reportId, reportCode) =>
+    downloadBinaryWithAuth(`/api/event-docs/activities/${activityId}/reports/${reportId}/download`, `${reportCode || 'Event_Report'}.pdf`),
 };

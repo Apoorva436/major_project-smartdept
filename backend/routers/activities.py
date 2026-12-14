@@ -95,6 +95,8 @@ def build_activity_public(act: Activity) -> ActivityPublic:
                 timestamp=p.timestamp,
                 date=p.timestamp.split(" ")[0] if p.timestamp else None,
                 status=p.status or "Confirmed",
+                participant_source=getattr(p, "participant_source", None) or "MANUAL_ENTRY",
+                participantSource=getattr(p, "participant_source", None) or "MANUAL_ENTRY",
             )
             parts_out.append(part_pub)
             part_dict = part_pub.model_dump()
@@ -165,8 +167,15 @@ def build_activity_public(act: Activity) -> ActivityPublic:
             "id": str(d.id),
             "name": d.name,
             "type": d.doc_type,
+            "category": getattr(d, "category", "Supporting") or "Supporting",
             "size": d.size,
             "date": d.date_label,
+            "extractionStatus": getattr(d, "extraction_status", "NotExtracted") or "NotExtracted",
+            "approvalStatus": getattr(d, "approval_status", "PendingReview") or "PendingReview",
+            "caption": getattr(d, "caption", None),
+            "uploadedBy": getattr(d, "uploaded_by_email", None),
+            "hasFile": bool(getattr(d, "storage_key", None)),
+            "fileExt": getattr(d, "file_ext", None),
         }
         for d in sorted(act.documents, key=lambda x: x.created_at)
         if not d.is_report
@@ -333,6 +342,9 @@ def build_activity_public(act: Activity) -> ActivityPublic:
         reports_available=reports_list,
         reportsAvailable=reports_list,
         events=events_out,
+        objectives=getattr(act, "objectives", None),
+        organizing_committee=getattr(act, "organizing_committee", None),
+        achievements_outcomes=getattr(act, "achievements_outcomes", None),
     )
 
 
@@ -634,6 +646,16 @@ async def update_activity(
 
     if payload.title is not None:
         act.title = payload.title
+    if payload.description is not None:
+        act.description = payload.description
+    if payload.objectives is not None:
+        act.objectives = payload.objectives
+    if payload.organizing_committee is not None:
+        act.organizing_committee = payload.organizing_committee
+    if payload.achievements_outcomes is not None:
+        act.achievements_outcomes = payload.achievements_outcomes
+    if payload.student_coordinators is not None:
+        act.student_coordinators = json.dumps(payload.student_coordinators)
     if payload.status is not None:
         act.status = payload.status
     new_end_date = payload.end_date if payload.end_date is not None else payload.endDate

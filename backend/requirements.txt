@@ -12,3 +12,4 @@ pyotp
 aiosmtplib
 email-validator
 python-multipart
+psycopg2-binary

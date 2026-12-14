@@ -30,3 +30,17 @@ app/.env.*.local
 # OS
 .DS_Store
 Thumbs.db
+
+# Local database backups and uploaded files
+backups/
+uploads/
+*.dump
+*.sql
+
+# Temporary testing
+test_neon.py
+verify_full_modules_e2e.py
+
+# Python virtual environments
+venv/
+.venv/
