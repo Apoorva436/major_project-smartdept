@@ -1,12 +1,13 @@
 """
 SMARTDEPT Backend - FastAPI Dependency Injection
-- get_db          : DB session
-- get_current_user: Validates JWT, fetches user from DB
-- require_role    : Role-based authorization factory
+- get_db            : Async PostgreSQL session
+- get_current_user  : Validates JWT, fetches user from DB
+- get_optional_user : Returns User if valid Bearer token provided, else None
+- require_roles     : Role-based authorization factory
 """
-from typing import Annotated
+from typing import Annotated, Optional
 from fastapi import Depends, HTTPException, status
-from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +17,7 @@ from models import User, UserRole
 from security import decode_access_token
 
 _bearer_scheme = HTTPBearer()
+_optional_bearer_scheme = HTTPBearer(auto_error=False)
 
 
 async def get_current_user(
@@ -40,13 +42,34 @@ async def get_current_user(
     except JWTError:
         raise credentials_exception
 
-    # Fetch user from DB — this is the source of truth for role
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
 
     if user is None or not user.is_active:
         raise credentials_exception
 
+    return user
+
+
+async def get_optional_user(
+    credentials: Annotated[Optional[HTTPAuthorizationCredentials], Depends(_optional_bearer_scheme)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Optional[User]:
+    """Returns authenticated User if valid JWT is present, else None."""
+    if credentials is None:
+        return None
+    try:
+        payload = decode_access_token(credentials.credentials)
+        user_id: str = payload.get("sub")
+        if not user_id:
+            return None
+    except JWTError:
+        return None
+
+    result = await db.execute(select(User).where(User.id == user_id))
+    user = result.scalar_one_or_none()
+    if user is None or not user.is_active:
+        return None
     return user
 
 

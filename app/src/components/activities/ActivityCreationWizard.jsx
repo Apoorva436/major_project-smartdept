@@ -26,51 +26,49 @@ import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Badge } from '../ui/Badge';
 import { ACTIVITY_TYPES } from '../../data/activityManagementData';
+import { activitiesApi } from '../../api/client';
+import { useAuth } from '../../contexts/AuthContext';
+import { useDashboard } from '../../contexts/DashboardContext';
 
 export const ActivityCreationWizard = ({ onCancel, onSubmitSuccess }) => {
+  const { user } = useAuth();
+  const { directory } = useDashboard();
   const [currentStep, setCurrentStep] = useState(1);
+
+  const deptList = directory?.departments || [];
+  const defaultDept = user?.department || deptList[0]?.name || 'Computer Science and Engineering';
 
   // Form State covering all specified fields
   const [formData, setFormData] = useState({
-    // 1. Basic Information
     title: '',
     description: '',
     category: 'Workshop',
-    coordinator: 'Dr. Sarah Jenkins',
-    coordinatorEmail: 'sarah.jenkins@smartdept.edu',
-    coordinatorRole: 'Associate Professor',
-    department: 'Computer Science & Engineering',
+    coordinator: user?.name || '',
+    coordinatorEmail: user?.email || '',
+    coordinatorRole: user?.role === 'HOD' ? 'Head of Department (HOD)' : 'Faculty Coordinator',
+    department: defaultDept,
     academicYear: '2026-2027',
     semester: 'Semester 7 (Fall)',
-
-    // 2. Schedule
     date: '2026-09-18 to 2026-09-19',
     startTime: '09:30 AM',
     endTime: '04:30 PM',
-    venue: 'Main Auditorium A & Tech Lab 2',
-
-    // 3. Participation
-    targetStudents: '3rd & 4th Year B.Tech (CSE, ISE, AI/DS)',
+    venue: 'CSE Seminar Hall 1',
+    targetStudents: '3rd & 4th Year B.Tech (CSE)',
     maxParticipants: 120,
-    eligibility: 'Min 75% department attendance and core prerequisite clearance.',
-
-    // 4. Budget
+    eligibility: 'Min 75% department attendance and prerequisite clearance.',
     estimatedBudget: 4500,
     fundingSource: 'Department Innovation Grant & Student Chapter',
-
-    // 5. Resources
-    requiredRoom: 'Main Auditorium A (Morning) + Lab 2 (Afternoon)',
-    equipment: '4K Projector, Wireless Lapel Mic, 60 GPU Workstations, 1 Gbps LAN',
-    transport: 'Airport pickup for keynote speaker (Car arrangement)',
-    otherResources: 'Delegate kits, High tea & Snacks (120 pax), Participation Certificates',
-
-    // 6. Documents
+    requiredRoom: 'CSE Seminar Hall 1',
+    equipment: 'Projector, Wireless Mic, LAN',
+    transport: 'None',
+    otherResources: 'Participant Kits, Refreshments, Certificates',
     proposalFile: 'Activity_Proposal_Document_v1.pdf',
-    permissionLetter: 'Auditorium_A_Venue_Clearance.pdf',
-    supportingDocs: 'Guest_Speaker_CV_and_Topic_Overview.pdf',
+    permissionLetter: 'Venue_Clearance.pdf',
+    supportingDocs: 'Supporting_Overview.pdf',
   });
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
 
   const steps = [
     { id: 1, label: 'Basic Info', icon: <FileText size={15} /> },
@@ -98,68 +96,21 @@ export const ActivityCreationWizard = ({ onCancel, onSubmitSuccess }) => {
     }
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setSubmitError('');
 
-    setTimeout(() => {
-      setIsSubmitting(false);
-      const newActivity = {
-        id: `ACT-2026-${Math.floor(100 + Math.random() * 900)}`,
-        ...formData,
-        lifecycleStage: 'submitted',
-        status: 'Pending Approval',
-        enrolledCount: 0,
-        spentBudget: 0,
-        createdAt: 'Just now',
-        updatedAt: 'Just now',
-        approvals: [
-          {
-            role: 'Faculty Coordinator',
-            name: formData.coordinator,
-            status: 'Approved',
-            date: 'Just now',
-            remarks: 'Submitted for department review.',
-          },
-          {
-            role: 'Head of Department (HOD)',
-            name: 'Dr. Kumar V.',
-            status: 'Pending',
-            date: 'Awaiting Action',
-            remarks: 'Queued for HOD budget sign-off.',
-          },
-          {
-            role: 'Dean / Principal Office',
-            name: 'Prof. R. Radhakrishnan',
-            status: 'Pending',
-            date: 'Awaiting Action',
-            remarks: 'Will route following HOD clearance.',
-          },
-        ],
-        timeline: [
-          { date: 'Today', time: 'Just now', title: 'Activity Proposal Created & Submitted', user: formData.coordinator },
-        ],
-        participantsList: [],
-        attendanceStats: { registered: 0, presentDay1: 0, averagePercentage: 0 },
-        budgetItems: [
-          { category: 'Honorarium & Speaker Fee', allocated: Math.round(formData.estimatedBudget * 0.5), spent: 0, status: 'Estimated' },
-          { category: 'Catering & Refreshments', allocated: Math.round(formData.estimatedBudget * 0.3), spent: 0, status: 'Estimated' },
-          { category: 'Kits & Printing', allocated: Math.round(formData.estimatedBudget * 0.2), spent: 0, status: 'Estimated' },
-        ],
-        documents: [
-          { name: formData.proposalFile, type: 'Proposal', size: '2.4 MB', date: 'Today' },
-          { name: formData.permissionLetter, type: 'Permission Letter', size: '980 KB', date: 'Today' },
-        ],
-        feedbackScore: 0,
-        feedbackResponses: 0,
-        feedbackBreakdown: [],
-        reportsAvailable: [],
-      };
-
+    try {
+      const created = await activitiesApi.create(formData);
       if (onSubmitSuccess) {
-        onSubmitSuccess(newActivity);
+        onSubmitSuccess(created);
       }
-    }, 800);
+    } catch (err) {
+      setSubmitError(err.message || 'Failed to save activity to PostgreSQL.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -328,11 +279,12 @@ export const ActivityCreationWizard = ({ onCancel, onSubmitSuccess }) => {
                         value={formData.department}
                         onChange={(e) => updateField('department', e.target.value)}
                       >
-                        <option value="Computer Science & Engineering">Computer Science & Engineering</option>
-                        <option value="Information Science & Engineering">Information Science & Engineering</option>
-                        <option value="Electronics & Communication">Electronics & Communication</option>
-                        <option value="Artificial Intelligence & Data Science">Artificial Intelligence & Data Science</option>
-                        <option value="Cybersecurity">Cybersecurity</option>
+                        {(deptList.length > 0 ? deptList : [
+                          { id: 'DEPT-CSE', name: 'Computer Science and Engineering' },
+                          { id: 'DEPT-ISE', name: 'Information Science and Engineering' },
+                        ]).map((d) => (
+                          <option key={d.id} value={d.name}>{d.name}</option>
+                        ))}
                       </select>
                     </div>
                   </div>
@@ -737,9 +689,9 @@ export const ActivityCreationWizard = ({ onCancel, onSubmitSuccess }) => {
                     </div>
 
                     {[
-                      { step: '1', role: 'Faculty Coordinator Submission', actor: formData.coordinator, status: 'Ready for Dispatch' },
-                      { step: '2', role: 'Head of Department (HOD) Clearance', actor: 'Dr. Kumar V. (CSE)', status: 'Queued' },
-                      { step: '3', role: 'Dean / Principal Institutional Approval', actor: 'Prof. R. Radhakrishnan', status: 'Queued' },
+                      { step: '1', role: 'Faculty Coordinator Submission', actor: formData.coordinator || 'Coordinator', status: 'Ready for Dispatch' },
+                      { step: '2', role: 'Head of Department (HOD) Clearance', actor: (deptList.find((d) => d.name === formData.department)?.hod_name || 'Department HOD'), status: 'Queued' },
+                      { step: '3', role: 'Institutional Clearance (if required by rules)', actor: 'Evaluated by PostgreSQL Workflow Engine', status: 'Auto-Evaluated' },
                     ].map((route, i) => (
                       <div
                         key={i}

@@ -1,17 +1,7 @@
-import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-  PlusCircle,
-  Search,
-  Filter,
-  Calendar,
-  MapPin,
-  Users,
-  Eye,
-  FileText,
-  SlidersHorizontal,
-} from 'lucide-react';
-import { Card, CardHeader, CardBody } from '../components/ui/Card';
+import React, { useState, useEffect, useCallback } from 'react';
+import { motion } from 'framer-motion';
+import { PlusCircle, Search, Eye, RefreshCw } from 'lucide-react';
+import { Card, CardBody } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { Table } from '../components/ui/Table';
@@ -19,38 +9,64 @@ import { Tabs } from '../components/ui/Tabs';
 import { Input } from '../components/ui/Input';
 import { ActivityCreationWizard } from '../components/activities/ActivityCreationWizard';
 import { ActivityDetailPage } from '../components/activities/ActivityDetailPage';
-import { SAMPLE_ACTIVITIES, ACTIVITY_TYPES } from '../data/activityManagementData';
+import { ACTIVITY_TYPES } from '../data/activityManagementData';
+import { activitiesApi } from '../api/client';
+import { useDashboard } from '../contexts/DashboardContext';
 
 export const ActivitiesPage = () => {
-  const [activities, setActivities] = useState(SAMPLE_ACTIVITIES);
+  const { refreshDashboard } = useDashboard();
+  const [activities, setActivities] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selectedActivity, setSelectedActivity] = useState(null);
   const [isCreating, setIsCreating] = useState(false);
   const [activeTab, setActiveTab] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
+  const loadActivities = useCallback(async () => {
+    setIsLoading(true);
+    setLoadError('');
+    try {
+      const serverActivities = await activitiesApi.list();
+      setActivities(Array.isArray(serverActivities) ? serverActivities : []);
+    } catch (err) {
+      setLoadError(err.message || 'Unable to load activities from PostgreSQL.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadActivities();
+  }, [loadActivities]);
+
   const handleCreateSuccess = (newActivity) => {
     setActivities((prev) => [newActivity, ...prev]);
     setIsCreating(false);
-    setSelectedActivity(newActivity); // Directly show the newly created activity detail page!
+    setSelectedActivity(newActivity);
+    refreshDashboard();
   };
 
-  const handleUpdateActivity = (updated) => {
+  const handleUpdateActivity = async (updated) => {
     setActivities((prev) => prev.map((a) => (a.id === updated.id ? updated : a)));
+    setSelectedActivity(updated);
+    refreshDashboard();
   };
 
-  // If in Detail Mode
   if (selectedActivity) {
     return (
       <ActivityDetailPage
         activity={selectedActivity}
-        onBack={() => setSelectedActivity(null)}
+        onBack={() => {
+          setSelectedActivity(null);
+          loadActivities();
+        }}
         onUpdateActivity={handleUpdateActivity}
       />
     );
   }
 
-  // If in Creation Wizard Mode
   if (isCreating) {
     return (
       <ActivityCreationWizard
@@ -60,15 +76,13 @@ export const ActivitiesPage = () => {
     );
   }
 
-  // Filter logic
   const filteredActivities = activities.filter((act) => {
     const matchesSearch =
-      act.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      act.coordinator.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      act.venue.toLowerCase().includes(searchQuery.toLowerCase());
+      (act.title || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (act.coordinator || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (act.venue || '').toLowerCase().includes(searchQuery.toLowerCase());
 
-    const matchesCategory =
-      categoryFilter === 'all' || act.category === categoryFilter;
+    const matchesCategory = categoryFilter === 'all' || act.category === categoryFilter;
 
     const matchesTab =
       activeTab === 'all' ||
@@ -83,10 +97,10 @@ export const ActivitiesPage = () => {
 
   const tabs = [
     { id: 'all', label: 'All Activities', badge: `${activities.length}` },
-    { id: 'scheduled', label: 'Scheduled', badge: `${activities.filter(a => a.lifecycleStage === 'scheduled').length}` },
-    { id: 'ongoing', label: 'Ongoing', badge: `${activities.filter(a => a.lifecycleStage === 'ongoing').length}` },
-    { id: 'pending', label: 'Pending Approvals', badge: `${activities.filter(a => a.lifecycleStage === 'submitted' || a.lifecycleStage === 'under_review').length}` },
-    { id: 'completed', label: 'Completed', badge: `${activities.filter(a => a.lifecycleStage === 'completed' || a.lifecycleStage === 'report_generated').length}` },
+    { id: 'scheduled', label: 'Scheduled', badge: `${activities.filter((a) => a.lifecycleStage === 'scheduled').length}` },
+    { id: 'ongoing', label: 'Ongoing', badge: `${activities.filter((a) => a.lifecycleStage === 'ongoing').length}` },
+    { id: 'pending', label: 'Pending Approvals', badge: `${activities.filter((a) => a.lifecycleStage === 'submitted' || a.lifecycleStage === 'under_review').length}` },
+    { id: 'completed', label: 'Completed', badge: `${activities.filter((a) => a.lifecycleStage === 'completed' || a.lifecycleStage === 'report_generated').length}` },
   ];
 
   const columns = [
@@ -156,30 +170,33 @@ export const ActivitiesPage = () => {
 
   return (
     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
-      {/* Page Header */}
       <div className="page-header">
         <div className="page-title-group">
           <h1 className="page-title">Activity Management</h1>
           <p className="page-subtitle">
-            Plan, propose, approve, execute, track, and generate compliance reports for departmental activities.
+            Plan, propose, approve, execute, track, and generate compliance reports directly from PostgreSQL.
           </p>
         </div>
 
-        <Button
-          variant="primary"
-          size="sm"
-          icon={<PlusCircle size={15} />}
-          onClick={() => setIsCreating(true)}
-        >
-          + Create Activity
-        </Button>
+        <div style={{ display: 'flex', gap: '8px' }}>
+          <Button variant="secondary" size="sm" icon={<RefreshCw size={14} />} onClick={loadActivities}>
+            Refresh
+          </Button>
+          <Button variant="primary" size="sm" icon={<PlusCircle size={15} />} onClick={() => setIsCreating(true)}>
+            + Create Activity
+          </Button>
+        </div>
       </div>
 
-      {/* Main Table Card */}
+      {loadError && (
+        <div style={{ padding: '12px 16px', marginBottom: '16px', borderRadius: '8px', backgroundColor: 'rgba(239,68,68,0.08)', color: '#B91C1C', fontSize: '13px' }}>
+          {loadError}
+        </div>
+      )}
+
       <Card>
         <Tabs tabs={tabs} activeTab={activeTab} onChange={setActiveTab} />
 
-        {/* Filter Controls Bar */}
         <div
           style={{
             padding: '16px 20px',
@@ -206,7 +223,7 @@ export const ActivitiesPage = () => {
               onChange={(e) => setCategoryFilter(e.target.value)}
               style={{ width: 'auto', height: '38px', fontSize: '13px' }}
             >
-              <option value="all">All 14 Types</option>
+              <option value="all">All Types</option>
               {ACTIVITY_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {t}
@@ -216,15 +233,20 @@ export const ActivitiesPage = () => {
           </div>
         </div>
 
-        {/* Activities Data Table */}
         <CardBody style={{ padding: 0 }}>
-          <Table
-            columns={columns}
-            data={filteredActivities}
-            keyField="id"
-            onRowClick={(row) => setSelectedActivity(row)}
-            emptyMessage="No activities match the selected filter criteria."
-          />
+          {isLoading ? (
+            <div style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+              Loading activities from PostgreSQL...
+            </div>
+          ) : (
+            <Table
+              columns={columns}
+              data={filteredActivities}
+              keyField="id"
+              onRowClick={(row) => setSelectedActivity(row)}
+              emptyMessage="No activities match the selected filter criteria."
+            />
+          )}
         </CardBody>
       </Card>
     </motion.div>

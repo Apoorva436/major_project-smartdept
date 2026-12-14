@@ -24,10 +24,13 @@ import {
   Shield,
   Wrench,
   ClipboardList,
+  Compass,
+  ClipboardCheck,
   X,
 } from 'lucide-react';
 import { useSidebar } from '../../contexts/SidebarContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { useDashboard } from '../../contexts/DashboardContext';
 
 // ── Role Indicator (read-only, no dropdown) ──────────────────────────────────
 
@@ -48,10 +51,12 @@ const NAVIGATION_BY_ROLE = {
     {
       group: 'Main Navigation',
       items: [
-        { id: 'dashboard',     label: 'Dashboard',     icon: <LayoutDashboard size={18} /> },
-        { id: 'activities',    label: 'Activities',    icon: <Activity size={18} />,        badge: '3' },
-        { id: 'calendar',      label: 'Calendar',      icon: <CalendarIcon size={18} /> },
-        { id: 'attendance',    label: 'Attendance',    icon: <UserCheck size={18} /> },
+        { id: 'dashboard',          label: 'Dashboard',          icon: <LayoutDashboard size={18} /> },
+        { id: 'explore-activities', label: 'Explore Activities', icon: <Compass size={18} />, highlight: true },
+        { id: 'my-registrations',   label: 'My Registrations',   icon: <ClipboardCheck size={18} /> },
+        { id: 'activities',         label: 'Activities',         icon: <Activity size={18} /> },
+        { id: 'calendar',           label: 'Calendar',           icon: <CalendarIcon size={18} /> },
+        { id: 'attendance',         label: 'Attendance',         icon: <UserCheck size={18} /> },
       ],
     },
     {
@@ -62,15 +67,9 @@ const NAVIGATION_BY_ROLE = {
       ],
     },
     {
-      group: 'Intelligence',
-      items: [
-        { id: 'ai-insights',   label: 'AI Insights',   icon: <Sparkles size={18} />, highlight: true },
-      ],
-    },
-    {
       group: 'Personal',
       items: [
-        { id: 'notifications', label: 'Notifications', icon: <Bell size={18} />, badge: '3' },
+        { id: 'notifications', label: 'Notifications', icon: <Bell size={18} /> },
         { id: 'settings',      label: 'Settings',      icon: <Settings size={18} /> },
       ],
     },
@@ -80,11 +79,12 @@ const NAVIGATION_BY_ROLE = {
     {
       group: 'Main Navigation',
       items: [
-        { id: 'dashboard',     label: 'Dashboard',     icon: <LayoutDashboard size={18} /> },
-        { id: 'activities',    label: 'Activities',    icon: <Activity size={18} />,       badge: '8' },
-        { id: 'approvals',     label: 'Approvals',     icon: <CheckCircle2 size={18} />,   badge: '2' },
-        { id: 'calendar',      label: 'Calendar',      icon: <CalendarIcon size={18} /> },
-        { id: 'attendance',    label: 'Attendance',    icon: <UserCheck size={18} /> },
+        { id: 'dashboard',               label: 'Dashboard',              icon: <LayoutDashboard size={18} /> },
+        { id: 'activities',              label: 'Activities',             icon: <Activity size={18} />,       badge: '8' },
+        { id: 'activity-registrations',  label: 'Activity Registrations', icon: <ClipboardCheck size={18} /> },
+        { id: 'approvals',               label: 'Approvals',              icon: <CheckCircle2 size={18} />,   badge: '2' },
+        { id: 'calendar',                label: 'Calendar',               icon: <CalendarIcon size={18} /> },
+        { id: 'attendance',              label: 'Attendance',             icon: <UserCheck size={18} /> },
       ],
     },
     {
@@ -104,7 +104,7 @@ const NAVIGATION_BY_ROLE = {
     {
       group: 'Personal',
       items: [
-        { id: 'notifications', label: 'Notifications', icon: <Bell size={18} />, badge: '3' },
+        { id: 'notifications', label: 'Notifications', icon: <Bell size={18} /> },
         { id: 'settings',      label: 'Settings',      icon: <Settings size={18} /> },
       ],
     },
@@ -114,11 +114,12 @@ const NAVIGATION_BY_ROLE = {
     {
       group: 'Main Navigation',
       items: [
-        { id: 'dashboard',     label: 'Dashboard',     icon: <LayoutDashboard size={18} /> },
-        { id: 'activities',    label: 'Activities',    icon: <Activity size={18} />,        badge: '12' },
-        { id: 'approvals',     label: 'Approvals',     icon: <CheckCircle2 size={18} />,    badge: '4' },
-        { id: 'calendar',      label: 'Calendar',      icon: <CalendarIcon size={18} /> },
-        { id: 'attendance',    label: 'Attendance',    icon: <UserCheck size={18} /> },
+        { id: 'dashboard',              label: 'Dashboard',              icon: <LayoutDashboard size={18} /> },
+        { id: 'activities',             label: 'Activities',             icon: <Activity size={18} />,        badge: '12' },
+        { id: 'activity-registrations', label: 'Activity Registrations', icon: <ClipboardCheck size={18} /> },
+        { id: 'approvals',              label: 'Approvals',              icon: <CheckCircle2 size={18} />,    badge: '4' },
+        { id: 'calendar',               label: 'Calendar',               icon: <CalendarIcon size={18} /> },
+        { id: 'attendance',             label: 'Attendance',             icon: <UserCheck size={18} /> },
       ],
     },
     {
@@ -139,7 +140,7 @@ const NAVIGATION_BY_ROLE = {
     {
       group: 'Personal',
       items: [
-        { id: 'notifications', label: 'Notifications', icon: <Bell size={18} />, badge: '3' },
+        { id: 'notifications', label: 'Notifications', icon: <Bell size={18} /> },
         { id: 'documents',     label: 'Documents',     icon: <FileCode size={18} /> },
         { id: 'settings',      label: 'Settings',      icon: <Settings size={18} /> },
       ],
@@ -150,11 +151,12 @@ const NAVIGATION_BY_ROLE = {
     {
       group: 'Main Navigation',
       items: [
-        { id: 'dashboard',     label: 'Dashboard',     icon: <LayoutDashboard size={18} /> },
-        { id: 'activities',    label: 'Activities',    icon: <Activity size={18} />,        badge: '12' },
-        { id: 'approvals',     label: 'Approvals',     icon: <CheckCircle2 size={18} />,    badge: '4' },
-        { id: 'calendar',      label: 'Calendar',      icon: <CalendarIcon size={18} /> },
-        { id: 'attendance',    label: 'Attendance',    icon: <UserCheck size={18} /> },
+        { id: 'dashboard',              label: 'Dashboard',              icon: <LayoutDashboard size={18} /> },
+        { id: 'activities',             label: 'Activities',             icon: <Activity size={18} />,        badge: '12' },
+        { id: 'activity-registrations', label: 'Activity Registrations', icon: <ClipboardCheck size={18} /> },
+        { id: 'approvals',              label: 'Approvals',              icon: <CheckCircle2 size={18} />,    badge: '4' },
+        { id: 'calendar',               label: 'Calendar',               icon: <CalendarIcon size={18} /> },
+        { id: 'attendance',             label: 'Attendance',             icon: <UserCheck size={18} /> },
       ],
     },
     {
@@ -185,7 +187,7 @@ const NAVIGATION_BY_ROLE = {
     {
       group: 'Personal',
       items: [
-        { id: 'notifications', label: 'Notifications', icon: <Bell size={18} />, badge: '3' },
+        { id: 'notifications', label: 'Notifications', icon: <Bell size={18} /> },
         { id: 'documents',     label: 'Documents',     icon: <FileCode size={18} /> },
         { id: 'settings',      label: 'Settings',      icon: <Settings size={18} /> },
       ],
@@ -207,7 +209,19 @@ export const Sidebar = () => {
 
   // Role always comes from AuthContext (DB-driven) — never from local state
   const { user } = useAuth();
+  const { summary, unreadCount } = useDashboard();
   const dbRole = user?.role || 'STUDENT'; // safe fallback
+
+  const notifBadgeCount = unreadCount > 0
+    ? unreadCount
+    : (summary?.notifications?.filter((n) => !n.isRead).length || 0);
+
+  const liveBadges = {
+    activities: summary?.hod_stats?.totalActivities ? String(summary.hod_stats.totalActivities) : undefined,
+    approvals: summary?.hod_stats?.pendingApprovals ? String(summary.hod_stats.pendingApprovals) : undefined,
+    notifications: notifBadgeCount > 0 ? String(notifBadgeCount) : undefined,
+    'ai-insights': summary?.active_conflicts_count > 0 ? String(summary.active_conflicts_count) : undefined,
+  };
 
   // Resolve role indicator & navigation groups
   const indicator = ROLE_INDICATOR[dbRole] || ROLE_INDICATOR.STUDENT;
@@ -329,8 +343,10 @@ export const Sidebar = () => {
                     {!isCollapsed && (
                       <>
                         <span className="sidebar-nav-text">{item.label}</span>
-                        {item.badge && (
-                          <span className="sidebar-nav-badge">{item.badge}</span>
+                        {(item.id in liveBadges ? liveBadges[item.id] : item.badge) && (
+                          <span className="sidebar-nav-badge">
+                            {item.id in liveBadges ? liveBadges[item.id] : item.badge}
+                          </span>
                         )}
                       </>
                     )}

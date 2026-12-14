@@ -27,32 +27,32 @@ SEED_USERS = [
         "usn_or_employee_id": "ADMIN-001",
     },
     {
-        "name": "Dr. Kumar V.",
+        "name": "Dr. S. M. Joshi",
         "email": "hod@gmail.com",          # ← change to real HOD email
         "role": UserRole.HOD,
         "department": "Computer Science & Engineering",
-        "usn_or_employee_id": "EMP-HOD-001",
+        "usn_or_employee_id": "FAC-CSE-002",
     },
     {
-        "name": "Dr. Sarah Jenkins",
+        "name": "Dr. U. P. Kulkarni",
         "email": "faculty1@gmail.com",     # ← change to real faculty email
         "role": UserRole.FACULTY,
         "department": "Computer Science & Engineering",
-        "usn_or_employee_id": "EMP-401",
+        "usn_or_employee_id": "FAC-CSE-001",
     },
     {
-        "name": "Prof. David Chen",
+        "name": "Prof. Jayateerth V. Vadavi",
         "email": "faculty2@gmail.com",
         "role": UserRole.FACULTY,
         "department": "Computer Science & Engineering",
-        "usn_or_employee_id": "EMP-408",
+        "usn_or_employee_id": "FAC-CSE-003",
     },
     {
-        "name": "Priya Sharma",
+        "name": "Apoorva N B",
         "email": "student1@gmail.com",     # ← change to real student email
         "role": UserRole.STUDENT,
         "department": "Computer Science & Engineering",
-        "usn_or_employee_id": "1MS23CS042",
+        "usn_or_employee_id": "2SD23CS017",
     },
     {
         "name": "Arjun Nair",

@@ -2,14 +2,11 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import {
   Briefcase,
-  Calendar,
   CheckCircle2,
   Clock,
   Download,
   FileSpreadsheet,
   PlusCircle,
-  TrendingUp,
-  Users,
 } from 'lucide-react';
 import { StatCard } from '../components/ui/StatCard';
 import { Card, CardHeader, CardBody } from '../components/ui/Card';
@@ -18,24 +15,44 @@ import { Badge } from '../components/ui/Badge';
 import { Table } from '../components/ui/Table';
 import { AreaChartWidget } from '../components/charts/AreaChartWidget';
 import { useCommandPalette } from '../contexts/CommandPaletteContext';
-import { FACULTY_STATS, FACULTY_MY_ACTIVITIES } from '../data/mockData';
+import { useAuth } from '../contexts/AuthContext';
+import { useDashboard } from '../contexts/DashboardContext';
+import { useWorkflow } from '../contexts/WorkflowContext';
+import { useSidebar } from '../contexts/SidebarContext';
 
 export const DashboardFaculty = () => {
   const { setIsNewActivityModalOpen } = useCommandPalette();
+  const { user } = useAuth();
+  const { summary, refreshDashboard } = useDashboard();
+  const { requests, approveRequest, rejectRequest } = useWorkflow();
+  const { setActiveNav } = useSidebar();
+
+  const stats = summary?.faculty_stats || {
+    myActivities: 0,
+    pendingStudentRequests: 0,
+    weeklyWorkloadHours: 0,
+    reportsGenerated: 0,
+  };
+  const myActivities = summary?.faculty_activities || [];
+  const reports = summary?.reports || [];
+  const workloadData = (summary?.faculty_workload || []).map((f) => ({
+    month: f.name.split(' ').slice(-1)[0],
+    hours: f.hours,
+  }));
+
+  const pendingReqs = (requests || []).filter((r) => r.status === 'Pending');
 
   const activityColumns = [
     {
       key: 'title',
       title: 'Activity Title',
-      render: (val) => (
-        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{val}</div>
-      ),
+      render: (val) => <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{val}</div>,
     },
     { key: 'date', title: 'Schedule' },
     {
       key: 'participants',
       title: 'Enrollment',
-      render: (val) => <span>{val} Students</span>,
+      render: (val) => <span>{val} Participants</span>,
     },
     {
       key: 'budget',
@@ -47,86 +64,85 @@ export const DashboardFaculty = () => {
       title: 'Status',
       render: (val) => <Badge status={val}>{val}</Badge>,
     },
+    {
+      key: 'action',
+      title: 'Registrations',
+      render: () => (
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={(e) => {
+            e.stopPropagation();
+            setActiveNav('activity-registrations');
+          }}
+        >
+          View Registrations
+        </Button>
+      ),
+    },
   ];
 
-  const workloadTrend = [
-    { month: 'W1', hours: 38 },
-    { month: 'W2', hours: 44 },
-    { month: 'W3', hours: 48 },
-    { month: 'W4', hours: 42 },
-    { month: 'W5', hours: 40 },
-    { month: 'W6', hours: 45 },
-  ];
+  const handleAction = async (id, act) => {
+    if (act === 'approve') await approveRequest(id, 'Verified by Faculty');
+    else await rejectRequest(id, 'Returned by Faculty');
+    refreshDashboard();
+  };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-    >
-      {/* 1. Page Header */}
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
       <div className="page-header">
         <div className="page-title-group">
           <h1 className="page-title">Faculty Activity Hub</h1>
           <p className="page-subtitle">
-            Welcome, Prof. David Chen • Department of Computer Science (Coordinator: Systems Lab)
+            Welcome, {user?.name || 'Faculty'} • {user?.department || 'Computer Science and Engineering'}
           </p>
         </div>
 
         <div className="page-actions">
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<PlusCircle size={15} />}
-            onClick={() => setIsNewActivityModalOpen(true)}
-          >
+          <Button variant="primary" size="sm" icon={<PlusCircle size={15} />} onClick={() => setIsNewActivityModalOpen(true)}>
             Submit Activity Proposal
           </Button>
-          <Button variant="secondary" size="sm" icon={<FileSpreadsheet size={15} />}>
-            Export Attendance Roll
+          <Button variant="secondary" size="sm" icon={<CheckCircle2 size={15} />} onClick={() => setActiveNav('activity-registrations')}>
+            View Registrations
+          </Button>
+          <Button variant="outline" size="sm" icon={<FileSpreadsheet size={15} />} onClick={() => setActiveNav('attendance')}>
+            View Attendance Roll
           </Button>
         </div>
       </div>
 
-      {/* 2. KPI Cards */}
       <div className="kpi-grid-4">
         <StatCard
-          label="My Activities"
-          value={FACULTY_STATS.myActivities}
-          trend={8}
-          trendDirection="up"
-          subtitle="4 active this term"
+          label="Department Activities"
+          value={stats.myActivities}
+          subtitle="Persisted in PostgreSQL"
           icon={<Briefcase size={18} color="#4F6EF7" />}
         />
-
         <StatCard
-          label="Pending Student Requests"
-          value={FACULTY_STATS.pendingStudentRequests}
-          subtitle="Attendance excusal & certificates"
+          label="Pending Approvals"
+          value={pendingReqs.length}
+          subtitle="Awaiting workflow clearance"
           icon={<CheckCircle2 size={18} color="#F59E0B" />}
         />
-
         <StatCard
           label="Weekly Workload"
-          value={`${FACULTY_STATS.weeklyWorkloadHours}h / wk`}
-          subtitle="Within optimal allocation"
+          value={`${stats.weeklyWorkloadHours}h / wk`}
+          subtitle="Tracked in faculty table"
           icon={<Clock size={18} color="#8B5CF6" />}
         />
-
         <StatCard
-          label="Reports Generated"
-          value={FACULTY_STATS.reportsGenerated}
-          subtitle="All compliance files current"
+          label="Reports Available"
+          value={stats.reportsGenerated}
+          subtitle="NBA / NAAC / NIRF records"
           icon={<FileSpreadsheet size={18} color="#10B981" />}
         />
       </div>
 
-      {/* 3. My Activities Table & Workload Hours Trend */}
       <div className="dashboard-row-2col">
         <Card>
           <CardHeader
-            title="My Assigned Activities & Proposals"
-            subtitle="Workshops, conferences, and student development programs"
+            title="Department Activities & Proposals"
+            subtitle="Live records from PostgreSQL"
             action={
               <Button variant="ghost" size="xs" onClick={() => setIsNewActivityModalOpen(true)}>
                 + New Proposal
@@ -134,23 +150,15 @@ export const DashboardFaculty = () => {
             }
           />
           <CardBody style={{ padding: 0 }}>
-            <Table
-              columns={activityColumns}
-              data={FACULTY_MY_ACTIVITIES}
-              keyField="id"
-            />
+            <Table columns={activityColumns} data={myActivities} keyField="id" onRowClick={() => setActiveNav('activities')} />
           </CardBody>
         </Card>
 
-        {/* Workload Hours Trend */}
         <Card>
-          <CardHeader
-            title="Weekly Workload Distribution"
-            subtitle="Classroom instruction, mentoring & event supervision"
-          />
+          <CardHeader title="Faculty Workload Distribution" subtitle="Weekly hours across department coordinators" />
           <CardBody>
             <AreaChartWidget
-              data={workloadTrend}
+              data={workloadData}
               xKey="month"
               series={[{ key: 'hours', name: 'Workload Hours', color: '#8B5CF6' }]}
               height={220}
@@ -159,82 +167,52 @@ export const DashboardFaculty = () => {
         </Card>
       </div>
 
-      {/* 4. Pending Student Requests & Reports Generated */}
       <div className="dashboard-row-equal">
         <Card>
-          <CardHeader
-            title="Student Activity Approvals"
-            subtitle="Verify attendance claims and event point allocations"
-          />
+          <CardHeader title="Pending Workflow Clearances" subtitle="Live approval requests from PostgreSQL" />
           <CardBody>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <div
-                style={{
-                  padding: '12px',
-                  borderRadius: 'var(--radius-md)',
-                  backgroundColor: 'var(--bg-surface-hover)',
-                  border: '1px solid var(--border-color)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    Priya Sharma (SD-2023-CS042)
+              {pendingReqs.length === 0 ? (
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>All approval requests are cleared!</div>
+              ) : (
+                pendingReqs.map((req) => (
+                  <div
+                    key={req.id}
+                    style={{
+                      padding: '12px',
+                      borderRadius: 'var(--radius-md)',
+                      backgroundColor: 'var(--bg-surface-hover)',
+                      border: '1px solid var(--border-color)',
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '10px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{req.title}</div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                        Requested by {req.requester?.name} • ₹{(req.budget || 0).toLocaleString()}
+                      </div>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <Button variant="danger-ghost" size="xs" onClick={() => handleAction(req.id, 'reject')}>Reject</Button>
+                      <Button variant="success" size="xs" onClick={() => handleAction(req.id, 'approve')}>Verify</Button>
+                    </div>
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                    Requested +40 pts for National Hackathon Participation
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <Button variant="danger-ghost" size="xs">Reject</Button>
-                  <Button variant="success" size="xs">Verify</Button>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  padding: '12px',
-                  borderRadius: 'var(--radius-md)',
-                  backgroundColor: 'var(--bg-surface-hover)',
-                  border: '1px solid var(--border-color)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <div>
-                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                    Arjun Nair (SD-2023-CS109)
-                  </div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                    Medical Excusal Request for Robotics Lab (Aug 22)
-                  </div>
-                </div>
-                <div style={{ display: 'flex', gap: '6px' }}>
-                  <Button variant="danger-ghost" size="xs">Reject</Button>
-                  <Button variant="success" size="xs">Verify</Button>
-                </div>
-              </div>
+                ))
+              )}
             </div>
           </CardBody>
         </Card>
 
         <Card>
-          <CardHeader
-            title="Generated Accreditation Reports"
-            subtitle="NBA, NAAC, and NIRF automated data extracts"
-          />
+          <CardHeader title="Generated Accreditation Reports" subtitle="Stored in PostgreSQL documents vault" />
           <CardBody>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {[
-                { title: 'NBA Criteria 4 - Student Activity Extract 2026', size: '2.4 MB PDF' },
-                { title: 'NAAC Metric 3.3.2 - Workshops Conducted (YTD)', size: '1.8 MB XLSX' },
-                { title: 'Department Faculty Activity Load Index (Fall 26)', size: '890 KB CSV' },
-              ].map((rep, idx) => (
+              {reports.map((rep) => (
                 <div
-                  key={idx}
+                  key={rep.id}
                   style={{
                     padding: '10px 12px',
                     borderRadius: 'var(--radius-md)',
@@ -247,9 +225,9 @@ export const DashboardFaculty = () => {
                 >
                   <div>
                     <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{rep.title}</div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{rep.size}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{rep.code} • {rep.format}</div>
                   </div>
-                  <Button variant="ghost" size="xs" icon={<Download size={13} />} />
+                  <Button variant="ghost" size="xs" icon={<Download size={13} />} onClick={() => setActiveNav('reports')} />
                 </div>
               ))}
             </div>

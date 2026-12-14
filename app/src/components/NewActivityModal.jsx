@@ -1,38 +1,73 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Modal } from './ui/Modal';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { Sparkles, Calendar, DollarSign, Users, MapPin } from 'lucide-react';
+import { activitiesApi } from '../api/client';
+import { useAuth } from '../contexts/AuthContext';
+import { useDashboard } from '../contexts/DashboardContext';
+import { useWorkflow } from '../contexts/WorkflowContext';
 
 export const NewActivityModal = ({ isOpen, onClose, onCreated }) => {
+  const { user } = useAuth();
+  const { directory, refreshDashboard } = useDashboard();
+  const { refreshWorkflow } = useWorkflow();
+
+  const deptList = directory?.departments || [];
+  const facultyList = directory?.faculty || [];
+
   const [formData, setFormData] = useState({
     title: '',
-    department: 'Computer Science',
-    type: 'Workshop',
+    department: user?.department || 'Computer Science and Engineering',
+    category: 'Workshop',
     date: '2026-09-15',
-    venue: 'Auditorium A',
-    budget: '3500',
-    participants: '150',
-    facultyLead: 'Dr. Sarah Jenkins',
-    status: 'Pending Approval',
+    venue: 'CSE Seminar Hall 1',
+    estimatedBudget: 3500,
+    maxParticipants: 150,
+    coordinator: user?.name || '',
+    coordinatorEmail: user?.email || '',
   });
 
+  useEffect(() => {
+    if (isOpen && user) {
+      setFormData((prev) => ({
+        ...prev,
+        department: prev.department || user.department || deptList[0]?.name || 'Computer Science and Engineering',
+        coordinator: prev.coordinator || user.name || '',
+        coordinatorEmail: prev.coordinatorEmail || user.email || '',
+      }));
+    }
+  }, [isOpen, user]);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!formData.title.trim()) return;
     setIsSubmitting(true);
+    setError('');
 
-    setTimeout(() => {
-      setIsSubmitting(false);
-      if (onCreated) {
-        onCreated({
-          ...formData,
-          id: `ACT-${Math.floor(1000 + Math.random() * 9000)}`,
-        });
-      }
+    try {
+      const created = await activitiesApi.create({
+        title: formData.title.trim(),
+        department: formData.department,
+        category: formData.category,
+        date: formData.date,
+        venue: formData.venue,
+        estimatedBudget: parseInt(formData.estimatedBudget, 10) || 0,
+        maxParticipants: parseInt(formData.maxParticipants, 10) || 100,
+        coordinator: formData.coordinator,
+        coordinatorEmail: formData.coordinatorEmail,
+      });
+      await Promise.all([refreshDashboard(), refreshWorkflow()]);
+      if (onCreated) onCreated(created);
       onClose();
-    }, 600);
+    } catch (err) {
+      setError(err.message || 'Failed to create activity in PostgreSQL.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   return (
@@ -40,26 +75,32 @@ export const NewActivityModal = ({ isOpen, onClose, onCreated }) => {
       isOpen={isOpen}
       onClose={onClose}
       title="Create Department Activity"
-      subtitle="Define, budget, and route for automated approval"
+      subtitle="Saved directly to PostgreSQL & routed through workflow approval rules"
       maxWidth="580px"
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--text-muted)' }}>
             <Sparkles size={13} color="#8B5CF6" />
-            <span>AI conflict detection active</span>
+            <span>PostgreSQL persistence active</span>
           </div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <Button variant="secondary" size="sm" onClick={onClose} disabled={isSubmitting}>
               Cancel
             </Button>
             <Button variant="primary" size="sm" onClick={handleSubmit} disabled={isSubmitting || !formData.title}>
-              {isSubmitting ? 'Creating Activity...' : 'Submit Request'}
+              {isSubmitting ? 'Saving to DB...' : 'Submit Request'}
             </Button>
           </div>
         </div>
       }
     >
       <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+        {error && (
+          <div style={{ padding: '8px 12px', borderRadius: '6px', backgroundColor: 'rgba(239,68,68,0.1)', color: '#B91C1C', fontSize: '12px' }}>
+            {error}
+          </div>
+        )}
+
         <Input
           label="Activity Title *"
           placeholder="e.g. International AI & Robotics Summit 2026"
@@ -73,14 +114,15 @@ export const NewActivityModal = ({ isOpen, onClose, onCreated }) => {
             <label className="form-label">Activity Type</label>
             <select
               className="form-input"
-              value={formData.type}
-              onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+              value={formData.category}
+              onChange={(e) => setFormData({ ...formData, category: e.target.value })}
             >
               <option value="Workshop">Hands-on Workshop</option>
-              <option value="Conference">International Conference</option>
+              <option value="Cultural Activities">Cultural Activities</option>
               <option value="Hackathon">Hackathon</option>
               <option value="Guest Lecture">Guest Lecture / Seminar</option>
               <option value="Industrial Visit">Industrial Visit</option>
+              <option value="Training Program">Training Program</option>
             </select>
           </div>
 
@@ -91,11 +133,11 @@ export const NewActivityModal = ({ isOpen, onClose, onCreated }) => {
               value={formData.department}
               onChange={(e) => setFormData({ ...formData, department: e.target.value })}
             >
-              <option value="Computer Science">Computer Science</option>
-              <option value="Information Science">Information Science</option>
-              <option value="Electronics & Comm.">Electronics & Comm.</option>
-              <option value="Cybersecurity">Cybersecurity</option>
-              <option value="Data Science">Data Science</option>
+              {(deptList.length > 0 ? deptList : [
+                { id: 'DEPT-CSE', name: 'Computer Science and Engineering' },
+              ]).map((d) => (
+                <option key={d.id} value={d.name}>{d.name}</option>
+              ))}
             </select>
           </div>
         </div>
@@ -112,7 +154,7 @@ export const NewActivityModal = ({ isOpen, onClose, onCreated }) => {
           <Input
             label="Venue / Hall"
             icon={<MapPin size={14} />}
-            placeholder="e.g. Auditorium A"
+            placeholder="e.g. CSE Seminar Hall 1"
             value={formData.venue}
             onChange={(e) => setFormData({ ...formData, venue: e.target.value })}
           />
@@ -120,21 +162,19 @@ export const NewActivityModal = ({ isOpen, onClose, onCreated }) => {
 
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
           <Input
-            label="Estimated Budget ($)"
+            label="Estimated Budget (₹)"
             icon={<DollarSign size={14} />}
             type="number"
-            placeholder="3500"
-            value={formData.budget}
-            onChange={(e) => setFormData({ ...formData, budget: e.target.value })}
+            value={formData.estimatedBudget}
+            onChange={(e) => setFormData({ ...formData, estimatedBudget: e.target.value })}
           />
 
           <Input
             label="Expected Participants"
             icon={<Users size={14} />}
             type="number"
-            placeholder="150"
-            value={formData.participants}
-            onChange={(e) => setFormData({ ...formData, participants: e.target.value })}
+            value={formData.maxParticipants}
+            onChange={(e) => setFormData({ ...formData, maxParticipants: e.target.value })}
           />
         </div>
 
@@ -142,13 +182,24 @@ export const NewActivityModal = ({ isOpen, onClose, onCreated }) => {
           <label className="form-label">Faculty Coordinator / Lead</label>
           <select
             className="form-input"
-            value={formData.facultyLead}
-            onChange={(e) => setFormData({ ...formData, facultyLead: e.target.value })}
+            value={formData.coordinator}
+            onChange={(e) => {
+              const fac = facultyList.find((f) => f.name === e.target.value);
+              setFormData({
+                ...formData,
+                coordinator: e.target.value,
+                coordinatorEmail: fac?.email || formData.coordinatorEmail,
+              });
+            }}
           >
-            <option value="Dr. Sarah Jenkins">Dr. Sarah Jenkins (Associate Professor)</option>
-            <option value="Prof. David Chen">Prof. David Chen (Assistant Professor)</option>
-            <option value="Dr. Maya Patel">Dr. Maya Patel (Professor)</option>
-            <option value="Prof. Amit Rao">Prof. Amit Rao (Faculty Coordinator)</option>
+            {facultyList.map((f) => (
+              <option key={f.id} value={f.name}>
+                {f.name} ({f.designation})
+              </option>
+            ))}
+            {facultyList.length === 0 && user && (
+              <option value={user.name}>{user.name}</option>
+            )}
           </select>
         </div>
       </form>

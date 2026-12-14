@@ -47,16 +47,16 @@ export const ApprovalsPage = () => {
     );
   }
 
-  const handleQuickConfirm = (type, comments) => {
+  const handleQuickConfirm = async (type, comments) => {
     if (!quickActionModal) return;
     const reqId = quickActionModal.request.id;
 
     if (type === 'approve') {
-      approveRequest(reqId, comments);
+      await approveRequest(reqId, comments);
     } else if (type === 'reject') {
-      rejectRequest(reqId, comments);
+      await rejectRequest(reqId, comments);
     } else if (type === 'changes') {
-      requestChanges(reqId, comments);
+      await requestChanges(reqId, comments);
     }
     setQuickActionModal(null);
   };

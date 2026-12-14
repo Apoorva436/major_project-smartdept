@@ -43,9 +43,21 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:5173"
     DEBUG: bool = True
 
+    # --- Conflict Detection & Optional AI Layer ---
+    CONFLICT_SCAN_INTERVAL_SECONDS: int = 300
+    GEMINI_API_KEY: str = ""
+    OPENAI_API_KEY: str = ""
+
     @property
     def allowed_domains_list(self) -> List[str]:
         return [d.strip().lower() for d in self.ALLOWED_DOMAINS.split(",")]
+
+    @property
+    def sync_database_url(self) -> str:
+        """Return synchronous PostgreSQL URL for Alembic and sync diagnostics."""
+        if self.DATABASE_URL.startswith("postgresql+asyncpg://"):
+            return self.DATABASE_URL.replace("postgresql+asyncpg://", "postgresql+psycopg2://", 1)
+        return self.DATABASE_URL
 
 
 @lru_cache

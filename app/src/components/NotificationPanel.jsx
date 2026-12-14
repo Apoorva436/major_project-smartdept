@@ -1,57 +1,71 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Drawer } from './ui/Drawer';
 import { Button } from './ui/Button';
-import { Bell, Check, Sparkles, Calendar, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
-import { useWorkflow } from '../contexts/WorkflowContext';
+import { Badge } from './ui/Badge';
+import { Sparkles, AlertTriangle, CheckCircle2, XCircle, ArrowRight, Check } from 'lucide-react';
+import { useDashboard } from '../contexts/DashboardContext';
+import { useSidebar } from '../contexts/SidebarContext';
+import { notificationsApi } from '../api/client';
 
 export const NotificationPanel = ({ isOpen, onClose }) => {
-  const { workflowNotifications } = useWorkflow();
+  const { summary, unreadCount, refreshDashboard, refreshUnreadCount } = useDashboard();
+  const { setActiveNav } = useSidebar();
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(false);
 
-  const defaultNotifications = [
-    {
-      id: 'd1',
-      title: 'Workflow Engine Rule Triggered',
-      message: 'REQ-2026-801 ($18,500) routed to HOD, Dean & Finance per Rule-002',
-      time: '5m ago',
-      type: 'info',
-    },
-    {
-      id: 'd2',
-      title: 'High Priority Approval Required',
-      message: 'Dr. Sarah Jenkins submitted GPU Cluster Procurement request ($18,500)',
-      time: '10m ago',
-      type: 'warning',
-    },
-    {
-      id: 'd3',
-      title: 'AI Insight Alert: Venue Conflict',
-      message: 'Auditorium A has overlapping bookings on Sep 02, 2:00 PM',
-      time: '45m ago',
-      type: 'warning',
-    },
-    {
-      id: 'd4',
-      title: 'Event Scheduled Successfully',
-      message: 'International AI & Robotics Symposium scheduled for Aug 28',
-      time: '2h ago',
-      type: 'success',
-    },
-  ];
-
-  const allNotifications = [...workflowNotifications, ...defaultNotifications];
-
-  const getIcon = (type) => {
-    switch (type) {
-      case 'success':
-        return <CheckCircle2 size={16} color="#10B981" />;
-      case 'danger':
-        return <XCircle size={16} color="#EF4444" />;
-      case 'warning':
-        return <AlertTriangle size={16} color="#F59E0B" />;
-      case 'info':
-      default:
-        return <Sparkles size={16} color="#4F6EF7" />;
+  const loadNotifications = async () => {
+    setLoading(true);
+    try {
+      const data = await notificationsApi.list();
+      setItems(Array.isArray(data) ? data : (summary?.notifications || []));
+    } catch {
+      setItems(summary?.notifications || []);
+    } finally {
+      setLoading(false);
     }
+  };
+
+  useEffect(() => {
+    if (isOpen) {
+      loadNotifications();
+    }
+  }, [isOpen]);
+
+  const notifications = items.length > 0 ? items : (summary?.notifications || []);
+
+  const getIcon = (type, severity) => {
+    const sev = (severity || '').toUpperCase();
+    if (sev === 'CRITICAL' || type === 'danger') return <XCircle size={16} color="#EF4444" />;
+    if (sev === 'HIGH' || sev === 'MEDIUM' || type === 'warning') return <AlertTriangle size={16} color="#F59E0B" />;
+    if (type === 'success') return <CheckCircle2 size={16} color="#10B981" />;
+    return <Sparkles size={16} color="#4F6EF7" />;
+  };
+
+  const handleMarkRead = async (id) => {
+    try {
+      await notificationsApi.markRead(id);
+      setItems((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+      await refreshUnreadCount();
+      await refreshDashboard();
+    } catch {
+      // ignore transient error
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    await notificationsApi.markAllRead().catch(() => null);
+    setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    await refreshUnreadCount();
+    await refreshDashboard();
+  };
+
+  const handleNavigate = (n) => {
+    if (!n.isRead) {
+      handleMarkRead(n.id);
+    }
+    const dest = n.actionDestination || 'activities';
+    setActiveNav(dest);
+    onClose();
   };
 
   return (
@@ -59,59 +73,131 @@ export const NotificationPanel = ({ isOpen, onClose }) => {
       isOpen={isOpen}
       onClose={onClose}
       title="Notification Center"
-      subtitle={`${allNotifications.length} automated alerts & workflow updates`}
+      subtitle={`${unreadCount} unread • ${notifications.length} PostgreSQL alerts`}
       footer={
         <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-          <Button variant="ghost" size="xs">
+          <Button variant="ghost" size="xs" onClick={handleMarkAllRead}>
             Mark all as read
           </Button>
-          <Button variant="secondary" size="xs" onClick={onClose}>
-            Close
-          </Button>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() => {
+                setActiveNav('notifications');
+                onClose();
+              }}
+            >
+              Open Full View
+            </Button>
+            <Button variant="secondary" size="xs" onClick={onClose}>
+              Close
+            </Button>
+          </div>
         </div>
       }
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        {allNotifications.map((n) => (
-          <div
-            key={n.id}
-            style={{
-              padding: '12px',
-              borderRadius: 'var(--radius-md)',
-              backgroundColor: 'var(--bg-surface-hover)',
-              border: '1px solid var(--border-color-subtle)',
-              display: 'flex',
-              gap: '12px',
-              alignItems: 'flex-start',
-            }}
-          >
+        {loading && notifications.length === 0 ? (
+          <div style={{ padding: '24px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)' }}>
+            Loading notifications from PostgreSQL...
+          </div>
+        ) : notifications.length === 0 ? (
+          <div style={{ padding: '24px', textAlign: 'center', fontSize: '13px', color: 'var(--text-muted)' }}>
+            No notifications found.
+          </div>
+        ) : (
+          notifications.map((n) => (
             <div
+              key={n.id}
               style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: 'var(--radius-sm)',
-                backgroundColor: 'var(--bg-surface)',
-                border: '1px solid var(--border-color)',
+                padding: '12px',
+                borderRadius: 'var(--radius-md)',
+                backgroundColor: n.isRead ? 'var(--bg-surface-hover)' : 'rgba(79, 110, 247, 0.06)',
+                border: n.isRead ? '1px solid var(--border-color-subtle)' : '1px solid rgba(79, 110, 247, 0.25)',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
+                gap: '12px',
+                alignItems: 'flex-start',
+                opacity: n.isRead ? 0.78 : 1,
               }}
             >
-              {getIcon(n.type)}
-            </div>
+              <div
+                style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: 'var(--radius-sm)',
+                  backgroundColor: 'var(--bg-surface)',
+                  border: '1px solid var(--border-color)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                {getIcon(n.type, n.severity)}
+              </div>
 
-            <div style={{ flex: 1 }}>
-              <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '2px' }}>
-                {n.title}
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '6px', alignItems: 'center', marginBottom: '2px' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                    {n.title}
+                  </div>
+                  {n.severity && n.severity !== 'INFO' && (
+                    <Badge status={n.severity === 'CRITICAL' || n.severity === 'HIGH' ? 'rejected' : 'pending'}>
+                      {n.severity}
+                    </Badge>
+                  )}
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.4, marginBottom: '8px' }}>
+                  {n.message || n.desc}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{n.time}</span>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    {!n.isRead && (
+                      <button
+                        type="button"
+                        onClick={() => handleMarkRead(n.id)}
+                        style={{
+                          background: 'transparent',
+                          color: '#10B981',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '3px',
+                          cursor: 'pointer',
+                          padding: 0,
+                        }}
+                      >
+                        <Check size={12} />
+                        Mark read
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate(n)}
+                      style={{
+                        background: 'transparent',
+                        color: 'var(--color-brand-primary)',
+                        fontSize: '11px',
+                        fontWeight: 600,
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '3px',
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      <span>View</span>
+                      <ArrowRight size={11} />
+                    </button>
+                  </div>
+                </div>
               </div>
-              <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.4, marginBottom: '6px' }}>
-                {n.message || n.desc}
-              </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{n.time}</div>
             </div>
-          </div>
-        ))}
+          ))
+        )}
       </div>
     </Drawer>
   );

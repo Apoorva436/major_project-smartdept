@@ -19,6 +19,7 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { useSidebar } from '../../contexts/SidebarContext';
 import { useCommandPalette } from '../../contexts/CommandPaletteContext';
 import { useAuth } from '../../contexts/AuthContext';
+import { useDashboard } from '../../contexts/DashboardContext';
 import { Avatar } from '../ui/Avatar';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -34,6 +35,7 @@ export const Topbar = ({ onOpenNotifications, onOpenHelp }) => {
   const { toggleMobile } = useSidebar();
   const { openPalette } = useCommandPalette();
   const { user: authUser, logout } = useAuth();
+  const { unreadCount } = useDashboard();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
   // Use real user from AuthContext, fall back to placeholder for unauthenticated edge cases
@@ -90,11 +92,32 @@ export const Topbar = ({ onOpenNotifications, onOpenHelp }) => {
         <button
           className="topbar-btn"
           onClick={onOpenNotifications}
-          title="Notifications"
+          title={unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications'}
           aria-label="Notifications"
+          style={{ position: 'relative' }}
         >
           <Bell size={18} />
-          <span className="topbar-badge-dot" />
+          {unreadCount > 0 && (
+            <span
+              style={{
+                position: 'absolute',
+                top: '4px',
+                right: '4px',
+                minWidth: '16px',
+                height: '16px',
+                padding: '0 4px',
+                borderRadius: '999px',
+                backgroundColor: '#EF4444',
+                color: '#FFFFFF',
+                fontSize: '10px',
+                fontWeight: 700,
+                lineHeight: '16px',
+                textAlign: 'center',
+              }}
+            >
+              {unreadCount > 99 ? '99+' : unreadCount}
+            </span>
+          )}
         </button>
 
         {/* Help & Documentation */}
